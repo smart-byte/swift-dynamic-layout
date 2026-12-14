@@ -38,6 +38,7 @@ class NiblessCollectionView: NSCollectionView {
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
         true
     }
+
     var actionHandler: (any ItemActionHandler)?
 
     /// Pending "Finder slow-second-click" rename trigger. Cancelled
@@ -225,6 +226,7 @@ class NiblessCollectionView: NSCollectionView {
               let url = cell.representedFileURL
         else { return }
         cell.beginCaptionEditing(
+            isDirectory: actionHandler?.directoryStatus(for: url, at: indexPath.item),
             commit: { [weak self] newName in
                 self?.actionHandler?.didRequestRename(url, to: newName)
             },
@@ -295,6 +297,7 @@ class NiblessCollectionView: NSCollectionView {
 
         let menu = ItemContextMenuBuilder.menu(
             for: urls,
+            isDirectory: urls.count == 1 ? clickedIndexPath.flatMap { actionHandler?.directoryStatus(for: urls[0], at: $0.item) } : nil,
             quickLookToggle: { QuickLookHelpers.togglePanel() },
             detailPreview: { [weak self] urls in self?.actionHandler?.didRequestDetailPreview(for: urls) },
             openInNewTab: { [weak self] url in self?.actionHandler?.didRequestOpenInNewTab(url) },
@@ -338,12 +341,9 @@ class NiblessCollectionView: NSCollectionView {
         super.mouseDown(with: event)
 
         if event.clickCount == 2 {
-            if clickedIndex != nil,
-               let coordinator = quickLookCoordinator,
-               let url = coordinator.selectedURLs.first
-            {
+            if let clickedIndex, let url = quickLookCoordinator?.fileURL(at: clickedIndex) {
                 let cmdHeld = event.modifierFlags.contains(.command)
-                dispatchDoubleClick(url: url, cmdHeld: cmdHeld)
+                dispatchDoubleClick(url: url, index: clickedIndex.item, cmdHeld: cmdHeld)
             }
             return
         }
@@ -365,8 +365,8 @@ class NiblessCollectionView: NSCollectionView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
     }
 
-    private func dispatchDoubleClick(url: URL, cmdHeld: Bool) {
-        let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+    private func dispatchDoubleClick(url: URL, index: Int, cmdHeld: Bool) {
+        let isDir = actionHandler?.directoryStatus(for: url, at: index) ?? (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
 
         if isDir {
             if cmdHeld {

@@ -12,6 +12,7 @@ import AppKit
 public enum ItemContextMenuBuilder {
     public static func menu(
         for urls: [URL],
+        isDirectory: Bool? = nil,
         quickLookToggle: @escaping () -> Void,
         detailPreview: @escaping ([URL]) -> Void,
         openInNewTab: ((URL) -> Void)? = nil,
@@ -24,7 +25,6 @@ public enum ItemContextMenuBuilder {
     ) -> NSMenu {
         let menu = NSMenu()
         guard let firstURL = urls.first else { return menu }
-        let isDirectory = (try? firstURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
         let isMulti = urls.count > 1
 
         addPreviewItems(to: menu, urls: urls, isMulti: isMulti, quickLookToggle: quickLookToggle, detailPreview: detailPreview)
@@ -33,7 +33,7 @@ public enum ItemContextMenuBuilder {
         for item in additionalItems {
             menu.addItem(item)
         }
-        if !isMulti, isDirectory {
+        if !isMulti, isDirectory ?? (try? firstURL.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false {
             addOpenElsewhereItems(
                 to: menu,
                 firstURL: firstURL,

@@ -11,6 +11,10 @@ import AppKit
 /// always come from AppKit views on the main thread.
 @MainActor
 public protocol ItemActionHandler: AnyObject {
+    /// Return the scanned file type when the row still represents this URL.
+    /// A nil result keeps the filesystem lookup for hosts without metadata.
+    func directoryStatus(for url: URL, at index: Int) -> Bool?
+
     /// Optional host actions shared by list and collection context menus.
     func additionalContextMenuItems(for urls: [URL]) -> [NSMenuItem]
 
@@ -59,7 +63,13 @@ public protocol ItemActionHandler: AnyObject {
 }
 
 public extension ItemActionHandler {
-    func additionalContextMenuItems(for _: [URL]) -> [NSMenuItem] { [] }
+    func directoryStatus(for _: URL, at _: Int) -> Bool? {
+        nil
+    }
+
+    func additionalContextMenuItems(for _: [URL]) -> [NSMenuItem] {
+        []
+    }
 
     /// Default no-op preserves source compatibility for callers
     /// upgrading from <1.2 — apps that don't wire rename simply get

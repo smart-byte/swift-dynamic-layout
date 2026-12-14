@@ -58,6 +58,7 @@ public class NiblessTableView: NSTableView {
 
         return ItemContextMenuBuilder.menu(
             for: urls,
+            isDirectory: urls.count == 1 ? actionHandler?.directoryStatus(for: urls[0], at: clickedRow) : nil,
             quickLookToggle: { QuickLookHelpers.togglePanel() },
             detailPreview: { [weak self] urls in self?.actionHandler?.didRequestDetailPreview(for: urls) },
             openInNewTab: { [weak self] url in self?.actionHandler?.didRequestOpenInNewTab(url) },

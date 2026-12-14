@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.7.0 — 2026-12-14
+
+### Added
+
+- Hosts can supply cached directory metadata through the optional `ItemActionHandler.directoryStatus(for:at:)` implementation. Drag validation, menus, inline rename and double-click reuse it. Existing hosts retain the filesystem fallback.
+
+### Fixed
+
+- A double-click opens the item under the pointer even with multiple items selected.
+- Folder drops verify the drag sequence, row and URL at acceptance so a list update cannot redirect a pending drop.
+
 ## v1.6.2 — 2026-09-20
 
 Hotfix: reverts the cell dequeuing introduced in v1.6.0. No API change.
