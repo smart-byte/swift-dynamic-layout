@@ -53,7 +53,9 @@ public class ThumbnailItem: NSCollectionViewItem {
     /// URL the cell currently represents. Public read-only access so
     /// hosts can resolve cell-level interactions (rename, drag-target
     /// resolution) without keeping a parallel indexPath → URL map.
-    public var representedFileURL: URL? { currentURL }
+    public var representedFileURL: URL? {
+        currentURL
+    }
 
     /// Holds the inline-rename adapter while caption editing is in
     /// progress. `nil` outside edit mode. Cleared when commit /
@@ -563,9 +565,11 @@ public class ThumbnailItem: NSCollectionViewItem {
             plainImageView?.image = image
         }
     }
+}
 
-    // MARK: - Selection
+// MARK: - Selection
 
+extension ThumbnailItem {
     /// Re-applies the selection appearance using the cell's current
     /// window-key state. Called from `NiblessCollectionView` when
     /// the host window becomes / resigns key, so selections in the
@@ -610,7 +614,7 @@ public class ThumbnailItem: NSCollectionViewItem {
         guard let window = view.window, window.isKeyWindow else { return false }
         var ancestor: NSView? = view.superview
         while let current = ancestor {
-            if current as? NSCollectionView != nil {
+            if current is NSCollectionView {
                 return window.firstResponder === current
             }
             ancestor = current.superview
@@ -623,7 +627,9 @@ public class ThumbnailItem: NSCollectionViewItem {
     /// Whether the cell's caption is currently in inline-rename
     /// mode. Hosts read this to gate competing UI (e.g. don't
     /// retrigger rename on a click that lands during edit).
-    public var isEditingCaption: Bool { captionEditAdapter != nil }
+    public var isEditingCaption: Bool {
+        captionEditAdapter != nil
+    }
 
     /// Flips the caption label into edit mode and makes it first
     /// responder. Selects the basename (everything before the file
@@ -637,6 +643,7 @@ public class ThumbnailItem: NSCollectionViewItem {
     /// responsible for the actual filesystem rename and for
     /// validating the new name (collisions, illegal characters).
     public func beginCaptionEditing(
+        isDirectory: Bool? = nil,
         commit: @escaping (String) -> Void,
         cancel: @escaping () -> Void
     ) {
@@ -685,8 +692,7 @@ public class ThumbnailItem: NSCollectionViewItem {
 
         guard let editor = textField.currentEditor() else { return }
         let full = textField.stringValue as NSString
-        let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-        if isDirectory {
+        if isDirectory ?? (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false {
             editor.selectedRange = NSRange(location: 0, length: full.length)
         } else {
             let ext = (full as NSString).pathExtension
@@ -701,7 +707,7 @@ public class ThumbnailItem: NSCollectionViewItem {
     /// to host a different file, so committing whatever the user
     /// typed against the old URL would be wrong. The cancel
     /// callback fires so the host can run any cleanup it owns.
-    fileprivate func cancelCaptionEditingIfNeeded() {
+    private func cancelCaptionEditingIfNeeded() {
         guard let adapter = captionEditAdapter else { return }
         captionEditAdapter = nil
         adapter.markFinished()
@@ -715,7 +721,7 @@ public class ThumbnailItem: NSCollectionViewItem {
 
     /// Restores the read-only NSTextField look the cell uses at
     /// rest. Mirrors the choices made in `makeCaptionLabel`.
-    fileprivate func restoreCaptionChrome(_ textField: NSTextField) {
+    private func restoreCaptionChrome(_ textField: NSTextField) {
         textField.isEditable = false
         textField.isSelectable = false
         textField.isBezeled = false
@@ -752,7 +758,9 @@ public class ThumbnailItem: NSCollectionViewItem {
         }
     }
 
-    var window: NSWindow? { view.window }
+    var window: NSWindow? {
+        view.window
+    }
 }
 
 /// NSTextFieldDelegate adapter that bridges the cell's edit-mode
@@ -784,7 +792,9 @@ private final class CaptionEditAdapter: NSObject, NSTextFieldDelegate {
         self.cancel = cancel
     }
 
-    func markFinished() { didFinish = true }
+    func markFinished() {
+        didFinish = true
+    }
 
     func controlTextDidEndEditing(_ obj: Notification) {
         guard !didFinish else { return }

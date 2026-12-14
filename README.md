@@ -5,7 +5,7 @@
 [![macOS](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple&logoColor=white)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/Swift-5.9%2B-orange?logo=swift&logoColor=white)](https://swift.org)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.2.0-lightgrey)](https://github.com/smart-byte/swift-dynamic-layout/releases)
+[![Version](https://img.shields.io/badge/Version-1.7.0-lightgrey)](https://github.com/smart-byte/swift-dynamic-layout/releases)
 
 </div>
 
@@ -19,7 +19,7 @@ A Swift package providing pluggable `NSCollectionViewLayout` algorithms for macO
 ## Installation
 
 ```swift
-.package(url: "https://github.com/smart-byte/swift-dynamic-layout.git", from: "1.2.0"),
+.package(url: "https://github.com/smart-byte/swift-dynamic-layout.git", from: "1.7.0"),
 ```
 
 Add `DynamicLayout` to your target's dependencies.
@@ -109,6 +109,13 @@ public typealias DropPerformer = (NSDraggingInfo, URL?) -> Bool
 ```
 
 These are called for both whitespace drops and folder-row drops; the second `URL?` parameter is the destination folder when the drop targets a directory.
+
+Hosts can implement `ItemActionHandler.directoryStatus(for:at:)` using the
+file type already read during enumeration. A non-nil result skips synchronous
+directory queries during drag validation, double-click, context menus and
+inline rename. Check both row and URL before returning a value. A folder drop
+is rejected if its destination changed since validation. The host must still
+verify the destination when it performs the transfer.
 
 In-pane reordering is opt-in via `allowsInternalReorder` (off by default). Most apps drive item order from a sort descriptor or external model state, where a manual reorder would conflict with the authoritative order on the next reload. Cross-pane drags between two collection views always go through the external drop-validator path and are unaffected.
 

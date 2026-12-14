@@ -113,12 +113,14 @@ public extension Coordinator {
         }
     }
 
+    @MainActor
     func collectionView(
         _ collectionView: NSCollectionView,
         validateDrop info: NSDraggingInfo,
         proposedIndexPath proposedDropIndexPath: AutoreleasingUnsafeMutablePointer<NSIndexPath>,
         dropOperation proposedDropOperation: UnsafeMutablePointer<NSCollectionView.DropOperation>
     ) -> NSDragOperation {
+        validatedFolder = nil
         let nibless = collectionView as? NiblessCollectionView
         let point = collectionView.convert(info.draggingLocation, from: nil)
         let isInternal = info.draggingSource as? NSCollectionView == collectionView
@@ -147,10 +149,10 @@ public extension Coordinator {
         // NSCollectionView paints `.asDropTarget` on the indicated
         // cell automatically; ThumbnailItem renders the accent border.
         if let hitIndexPath = collectionView.indexPathForItem(at: point),
-           hitIndexPath.item < parent.layoutItems.count,
            let folderURL = directoryURL(at: hitIndexPath),
            let op = dropValidator?(info, folderURL), op != []
         {
+            validatedFolder = FolderTarget(sequence: info.draggingSequenceNumber, path: hitIndexPath, url: folderURL)
             proposedDropOperation.pointee = .on
             proposedDropIndexPath.pointee = NSIndexPath(forItem: hitIndexPath.item, inSection: 0)
             nibless?.setDropTargetHighlight(false)
@@ -282,20 +284,29 @@ public extension Coordinator {
 
     /// Returns the URL of the layout item at `indexPath` IFF it points to
     /// a directory. Used by the folder-cell drop-target hit test.
-    private func directoryURL(at indexPath: IndexPath) -> URL? {
-        guard indexPath.item < parent.layoutItems.count else { return nil }
-        let frame = parent.layoutItems[indexPath.item]
-        guard let url = parent.urlForFrame(frame.id) else { return nil }
-        let values = try? url.resourceValues(forKeys: [.isDirectoryKey])
-        return values?.isDirectory == true ? url : nil
+    @MainActor internal func directoryURL(at indexPath: IndexPath) -> URL? {
+        guard let url = fileURL(at: indexPath) else { return nil }
+        let isFolder = actionHandler?.directoryStatus(for: url, at: indexPath.item)
+            ?? (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        return isFolder ? url : nil
     }
 
+    /// Reject a stale cell instead of silently dropping into its replacement or the parent.
+    @MainActor internal func acceptedFolder(at path: IndexPath, sequence: Int) -> URL? {
+        guard let target = validatedFolder, target.sequence == sequence, target.path == path,
+              fileURL(at: path) == target.url,
+              actionHandler?.directoryStatus(for: target.url, at: path.item) != false else { return nil }
+        return target.url
+    }
+
+    @MainActor
     func collectionView(
         _ collectionView: NSCollectionView,
         acceptDrop draggingInfo: NSDraggingInfo,
         indexPath: IndexPath,
         dropOperation: NSCollectionView.DropOperation
     ) -> Bool {
+        defer { validatedFolder = nil }
         // Race-condition guard: validateDrop usually catches the cancel,
         // but if AppKit raced past it, refuse the drop here too. The flag
         // gets reset in the ended hook.
@@ -310,22 +321,16 @@ public extension Coordinator {
 
         let isInternal = draggingInfo.draggingSource as? NSCollectionView == collectionView
 
+        if dropOperation == .on {
+            guard let target = acceptedFolder(at: indexPath, sequence: draggingInfo.draggingSequenceNumber) else { return false }
+            return handleExternalDrop(collectionView: collectionView, draggingInfo: draggingInfo, destinationOverride: target)
+        }
+
         if isInternal, parent.allowsInternalReorder, let draggedIndex = draggedIndexPaths.first?.item {
             return handleInternalDrop(collectionView: collectionView, draggedIndex: draggedIndex)
         }
 
-        // Folder-cell drop: validateDrop set `.on` with that cell's
-        // indexPath, so the drop target is the directory at that index
-        // rather than the pane's own folder.
-        let folderTarget: URL? = {
-            guard dropOperation == .on else { return nil }
-            return directoryURL(at: indexPath)
-        }()
-        return handleExternalDrop(
-            collectionView: collectionView,
-            draggingInfo: draggingInfo,
-            destinationOverride: folderTarget
-        )
+        return handleExternalDrop(collectionView: collectionView, draggingInfo: draggingInfo)
     }
 
     // MARK: - External File Drop

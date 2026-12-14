@@ -443,6 +443,13 @@ public class Coordinator: NSObject, NSCollectionViewDataSource, NSCollectionView
     var syncImageProvider: SyncImageProvider
     var asyncImageProvider: ImageProvider
     weak var collectionView: NSCollectionView?
+    struct FolderTarget {
+        let sequence: Int
+        let path: IndexPath
+        let url: URL
+    }
+
+    var validatedFolder: FolderTarget?
     var draggedIndexPaths: Set<IndexPath> = []
     var isDragging = false
     var isProcessingDrop = false
@@ -460,6 +467,7 @@ public class Coordinator: NSObject, NSCollectionViewDataSource, NSCollectionView
 
     init(_ parent: CollectionLayoutView) {
         self.parent = parent
+        actionHandler = parent.actionHandler
         syncImageProvider = parent.syncImageProvider
         asyncImageProvider = parent.asyncImageProvider
     }
@@ -530,11 +538,12 @@ public class Coordinator: NSObject, NSCollectionViewDataSource, NSCollectionView
     func urls(for indexPaths: Set<IndexPath>) -> [URL] {
         indexPaths
             .sorted { $0.item < $1.item }
-            .compactMap { idx in
-                guard idx.item < parent.layoutItems.count else { return nil }
-                let frame = parent.layoutItems[idx.item]
-                return parent.urlForFrame(frame.id)
-            }
+            .compactMap { fileURL(at: $0) }
+    }
+
+    func fileURL(at indexPath: IndexPath) -> URL? {
+        guard indexPath.count == 2, indexPath.section == 0, parent.layoutItems.indices.contains(indexPath.item) else { return nil }
+        return parent.urlForFrame(parent.layoutItems[indexPath.item].id)
     }
 }
 
