@@ -107,20 +107,17 @@ class BorderImageView: NSView {
         addSubview(imageView)
     }
 
+    /// Keep a uniform matte at the current zoom, leaving at least half the
+    /// short side for the photograph in unusually small cells.
     private var matteThickness: CGFloat {
-        max(Self.matteMinimum, scaleReference * Self.matteFraction)
+        let target = max(Self.matteMinimum, scaleReference * Self.matteFraction)
+        return min(target, min(bounds.width, bounds.height) / 4)
     }
 
-    /// Aspect-fit rect for the image inside `bounds`, with the matte
-    /// inset removed on all sides. Adding `matteThickness` back on
-    /// all four sides yields the matte rect, which fits within
-    /// `bounds` by construction.
-    private func imageRect() -> NSRect {
-        let m = matteThickness
-        let inner = bounds.insetBy(dx: m, dy: m)
+    private func imageRect(in inner: NSRect) -> NSRect {
         guard let img = imageView.image,
               img.size.width > 0, img.size.height > 0,
-              inner.width > 0, inner.height > 0
+              img.size.width.isFinite, img.size.height.isFinite
         else { return inner }
         let imgAspect = img.size.width / img.size.height
         let innerAspect = inner.width / inner.height
@@ -135,9 +132,19 @@ class BorderImageView: NSView {
 
     override func layout() {
         super.layout()
-        let img = imageRect()
+        // The caption stack can temporarily collapse the image during layout.
+        // Over-insetting an empty rect would give AppKit an infinite origin.
+        guard !bounds.isEmpty else {
+            imageView.frame = .zero
+            matteLayer.frame = .zero
+            matteLayer.shadowPath = nil
+            lastMatteSize = .zero
+            return
+        }
+        let inset = matteThickness
+        let img = imageRect(in: bounds.insetBy(dx: inset, dy: inset))
         imageView.frame = img
-        let matte = img.insetBy(dx: -matteThickness, dy: -matteThickness)
+        let matte = img.insetBy(dx: -inset, dy: -inset)
         matteLayer.frame = matte
         // shadowPath is keyed off layer bounds (origin-zero), not the
         // outer frame — keeps the halo crisp and avoids the per-frame
@@ -159,7 +166,7 @@ class BorderImageView: NSView {
         "bounds": NSNull(),
         "frame": NSNull(),
         "backgroundColor": NSNull(),
-        "hidden": NSNull(),
+        "hidden": NSNull()
     ]
 
     private func applySelectionAppearance() {
