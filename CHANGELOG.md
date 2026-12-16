@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.7.1 — 2026-12-16
+
+### Fixed
+
+- Photo frames keep their images and shadows inside narrow cells. A temporarily collapsed thumbnail clears its layers until space returns, avoiding infinite coordinates during initial layout and live resizing.
+
 ## v1.7.0 — 2026-12-14
 
 ### Added
