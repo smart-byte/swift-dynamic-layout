@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.7.2 — 2026-12-22
+
+Cells are reused again. No API change.
+
+### Fixed
+
+- Collection layouts no longer keep every cell they ever showed. AppKit parks cells that scroll away as hidden subviews and hands them out again on dequeue. Since v1.6.2 nothing was dequeued, so each scroll step added cells, layers and full-size thumbnails until the view went away. Memory kept growing, and scrolling, resizing and switching layouts got slower the longer a tab was used.
+
+### Why reuse crashed in v1.6.0
+
+AppKit forgets item classes that are registered before the collection view has a layout. `CollectionLayoutView` registered first and set the layout afterwards, so the first dequeue looked for a nib named after the identifier and threw. The tests set the layout first and never saw it. `NiblessCollectionView` now registers its classes again whenever its layout is set, and `CellReuseTests` follows the order the host uses.
+
 ## v1.7.1 — 2026-12-16
 
 ### Fixed

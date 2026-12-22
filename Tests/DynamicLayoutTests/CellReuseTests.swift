@@ -2,38 +2,8 @@ import AppKit
 @testable import DynamicLayout
 import Testing
 
-/// `NiblessCollectionView` deliberately does **not** dequeue: `super.makeItem`
-/// routes into `_NSCollectionViewCore`, which throws on macOS 26 and crashes
-/// the host on a layout switch. These tests pin the instantiate-per-request
-/// contract that replaces it.
 @MainActor
-struct CellCreationTests {
-    @Test func makeItemReturnsATypedItemCarryingItsIdentifier() throws {
-        let identifier = NSUserInterfaceItemIdentifier("probe")
-        let collection = NiblessCollectionView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
-        collection.registerProgrammatic(CountingCell.self, forItemWithIdentifier: identifier)
-
-        let item = collection.makeItem(withIdentifier: identifier, for: IndexPath(item: 0, section: 0))
-
-        #expect(item is CountingCell)
-        #expect(item.identifier == identifier)
-    }
-
-    /// Each request builds its own cell — no shared instance handed back from
-    /// a queue, so a cell's state can never leak into another index path.
-    @Test func eachRequestBuildsItsOwnCell() throws {
-        let identifier = NSUserInterfaceItemIdentifier("probe")
-        let collection = NiblessCollectionView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
-        collection.registerProgrammatic(CountingCell.self, forItemWithIdentifier: identifier)
-        CountingCell.instances = 0
-
-        let first = collection.makeItem(withIdentifier: identifier, for: IndexPath(item: 0, section: 0))
-        let second = collection.makeItem(withIdentifier: identifier, for: IndexPath(item: 1, section: 0))
-
-        #expect(first !== second)
-        #expect(CountingCell.instances == 2)
-    }
-
+struct CellReuseTests {
     /// Only registered identifiers resolve to a class; `makeItem` traps on the
     /// rest (untestable directly — a `fatalError` cannot be caught).
     @Test func onlyRegisteredIdentifiersResolveToAClass() {
@@ -60,18 +30,19 @@ struct CellCreationTests {
         }
     }
 
-    /// Scrolling a long collection keeps producing usable cells all the way
-    /// down. (Before the macOS 26 revert this asserted dequeuing instead.)
-    @Test func scrollingKeepsProducingUsableCells() throws {
-        let layout = WaterfallLayout()
-        layout.columns = 4
-        layout.items = makeItems(aspectRatios: Array(repeating: 1, count: 400))
-        let source = ProbeDataSource(count: layout.items.count)
+    /// Cells that scrolled away have to serve the next ones, in every layout. The host registers its
+    /// classes before it sets the first layout, and AppKit forgets registrations made that early.
+    @Test func scrollingReusesCellsInEveryLayout() throws {
+        let items = makeItems(aspectRatios: Array(repeating: 1, count: 400))
+        let source = ProbeDataSource(count: items.count)
         let collection = NiblessCollectionView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
-        collection.collectionViewLayout = layout
         collection.dataSource = source
-        CountingCell.instances = 0
         collection.registerProgrammatic(CountingCell.self, forItemWithIdentifier: .init("probe"))
+        let waterfall = WaterfallLayout(), justified = JustifiedLayout()
+        waterfall.columns = 4
+        waterfall.items = items
+        justified.items = items
+        collection.collectionViewLayout = waterfall
         let scroll = NSScrollView(frame: collection.frame)
         scroll.documentView = collection
         let window = NSWindow(contentRect: collection.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -79,21 +50,25 @@ struct CellCreationTests {
         window.contentView = scroll
         defer { window.close() }
 
-        collection.reloadData()
-        settle(scroll)
-        #expect(collection.visibleItems().count > 0)
-
-        var offset: CGFloat = 0
-        while offset < layout.collectionViewContentSize.height {
-            offset += 300
-            scroll.contentView.scroll(to: NSPoint(x: 0, y: offset))
-            scroll.reflectScrolledClipView(scroll.contentView)
+        for layout in [waterfall, justified] as [NSCollectionViewLayout] {
+            collection.collectionViewLayout = layout
+            collection.reloadData()
+            scroll.contentView.scroll(to: .zero)
             settle(scroll)
-            #expect(collection.visibleItems().allSatisfy { $0 is CountingCell })
+            CountingCell.instances = 0
+            var offset: CGFloat = 0, mostVisible = collection.visibleItems().count
+            #expect(mostVisible > 0)
+            while offset < layout.collectionViewContentSize.height {
+                offset += 300
+                scroll.contentView.scroll(to: NSPoint(x: 0, y: offset))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                settle(scroll)
+                mostVisible = max(mostVisible, collection.visibleItems().count)
+                #expect(collection.visibleItems().allSatisfy { $0 is CountingCell && $0.identifier?.rawValue == "probe" })
+            }
+            #expect(CountingCell.instances <= mostVisible * 2)
+            #expect(collection.subviews.count <= mostVisible * 4)
         }
-        // Cells are built, never dequeued, so the run must have created at
-        // least the first screenful.
-        #expect(CountingCell.instances > 0)
     }
 
     @Test func hoverFollowsTheCellUnderTheCursor() throws {

@@ -116,29 +116,32 @@ class NiblessCollectionView: NSCollectionView {
         _ itemClass: NSCollectionViewItem.Type,
         forItemWithIdentifier identifier: NSUserInterfaceItemIdentifier
     ) {
-        // Deliberately NOT `register(_:forItemWithIdentifier:)`: we never
-        // dequeue (see `makeItem`), so handing the class to AppKit's reuse
-        // queue would only buy us its `_NSCollectionViewCore` code path.
         programmaticClasses[identifier] = itemClass
+        register(itemClass, forItemWithIdentifier: identifier)
     }
 
-    /// Instantiates a fresh item per request instead of dequeuing.
-    ///
-    /// `super.makeItem` routes into `_NSCollectionViewCore`'s
-    /// `dequeueReusableItemWithReuseIdentifier:forIndexPath:`, which throws
-    /// on macOS 26 and takes the host app down (reliably reproducible by
-    /// switching the layout). Until that is understood and worked around,
-    /// we pay for a new view controller per cell rather than crash.
+    /// AppKit forgets classes that were registered before the view got a layout. The next dequeue then
+    /// looks for a nib named after the identifier and throws, so every layout gets the classes again.
+    override var collectionViewLayout: NSCollectionViewLayout? {
+        didSet {
+            for (identifier, itemClass) in programmaticClasses {
+                register(itemClass, forItemWithIdentifier: identifier)
+            }
+        }
+    }
+
+    /// Dequeues from AppKit's reuse queue. AppKit keeps every cell that scrolled away as a hidden
+    /// subview for reuse, so building new ones instead kept all of them and their images alive.
     override func makeItem(
         withIdentifier identifier: NSUserInterfaceItemIdentifier,
-        for _: IndexPath
+        for indexPath: IndexPath
     ) -> NSCollectionViewItem {
-        if let itemClass = programmaticClasses[identifier] {
-            let item = itemClass.init(nibName: nil, bundle: nil)
-            item.identifier = identifier
-            return item
+        guard programmaticClasses[identifier] != nil else {
+            fatalError("Unknown item identifier: \(identifier.rawValue)")
         }
-        fatalError("Unknown item identifier: \(identifier.rawValue)")
+        let item = super.makeItem(withIdentifier: identifier, for: indexPath)
+        item.identifier = identifier
+        return item
     }
 
     /// Internal for tests: the class an identifier resolves to, or `nil` when
@@ -186,8 +189,7 @@ class NiblessCollectionView: NSCollectionView {
         if hoveredItem !== item {
             hoveredItem?.isHovered = false
         }
-        // Always re-assert: the cell under the cursor may have been rebuilt
-        // (reload, layout switch) since the last hover update.
+        // Always re-assert: a reused cell resets its flag in `prepareForReuse`.
         item?.isHovered = true
         hoveredItem = item
     }
