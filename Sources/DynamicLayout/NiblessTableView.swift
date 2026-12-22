@@ -12,6 +12,14 @@ public class NiblessTableView: NSTableView {
     public weak var quickLookCoordinator: (any NiblessTableViewCoordinating)?
     public var actionHandler: (any ItemActionHandler)?
 
+    // MARK: - Background
+
+    /// Not redundant: with an override AppKit draws the stripes as part of the table. Otherwise a separate
+    /// view blends them into memory that is slow to read, which can take 0.1 s whenever the row count changes.
+    override public func drawBackground(inClipRect clipRect: NSRect) {
+        super.drawBackground(inClipRect: clipRect)
+    }
+
     // MARK: - Quick Look
 
     override public func keyDown(with event: NSEvent) {

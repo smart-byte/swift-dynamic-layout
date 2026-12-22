@@ -2,11 +2,12 @@
 
 ## v1.7.2 — 2026-12-22
 
-Cells are reused again. No API change.
+Cells are reused again, and lists draw their stripes without a stall. No API change.
 
 ### Fixed
 
 - Collection layouts no longer keep every cell they ever showed. AppKit parks cells that scroll away as hidden subviews and hands them out again on dequeue. Since v1.6.2 nothing was dequeued, so each scroll step added cells, layers and full-size thumbnails until the view went away. Memory kept growing, and scrolling, resizing and switching layouts got slower the longer a tab was used.
+- Lists no longer stall for up to 0.1 s when the number of rows changes, for example on opening a folder. AppKit fills the space below the rows with stripes from a separate view and blends them into memory that is slow to read. `NiblessTableView` overrides `drawBackground(inClipRect:)`, which makes AppKit draw the same stripes with the table itself.
 
 ### Why reuse crashed in v1.6.0
 
